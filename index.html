@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bathroom 2D → 3D Planner (Pure HTML)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --line: #334155;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #22d3ee;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
+      background: linear-gradient(180deg, #020617, #0b1220);
+      color: var(--text);
+    }
+    header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(2, 6, 23, 0.9);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.1rem; }
+    header p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .layout {
+      display: grid;
+      grid-template-columns: 350px 1fr 430px;
+      gap: 12px;
+      padding: 12px;
+      min-height: calc(100vh - 85px);
+    }
+    .panel {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      overflow: auto;
+    }
+    h2 { font-size: 1rem; margin: 4px 0 10px; }
+    h3 { font-size: 0.92rem; margin: 14px 0 8px; color: #cbd5e1; }
+    label { display: block; font-size: 0.82rem; color: #cbd5e1; margin-bottom: 4px; }
+    input, select, textarea, button {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 0.88rem;
+    }
+    textarea { min-height: 74px; resize: vertical; }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      border-color: #0e7490;
+      background: linear-gradient(180deg, #155e75, #0e7490);
+    }
+    button.secondary {
+      background: linear-gradient(180deg, #1e293b, #334155);
+      border-color: #475569;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stack { display: grid; gap: 8px; }
+    #canvasWrap {
+      background: #020617;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    #planCanvas {
+      width: 100%;
+      height: min(64vh, 750px);
+      background: #0b1220;
+      border-radius: 8px;
+      touch-action: none;
+      display: block;
+    }
+    .status {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #bae6fd;
+      background: rgba(14, 116, 144, 0.2);
+      border: 1px solid #155e75;
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .list {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      max-height: 180px;
+      overflow: auto;
+    }
+    .item {
+      padding: 8px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .item:last-child { border-bottom: none; }
+    .item.active { background: rgba(34, 211, 238, 0.14); }
+    .tiny { font-size: 0.77rem; color: var(--muted); }
+    #threeViewport {
+      width: 100%;
+      height: 52vh;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #030712;
+      margin-bottom: 10px;
+      position: relative;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 20px;
+      border: 1px solid #475569;
+      color: #bfdbfe;
+      margin-left: 6px;
+    }
+    a { color: #67e8f9; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Bathroom Planner: 2D návrh → přesný 3D náhled + AI prompt</h1>
+    <p>Čisté HTML/CSS/JS. Držte rozměry a orientace prvků, upřesněte scénu textem a volitelně referenčními obrázky.</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel stack">
+      <h2>1) Místnost a otvory</h2>
+      <div class="grid2">
+        <div>
+          <label>Šířka místnosti (cm)</label>
+          <input id="roomW" type="number" min="100" value="300" />
+        </div>
+        <div>
+          <label>Délka místnosti (cm)</label>
+          <input id="roomD" type="number" min="100" value="240" />
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label>Výška místnosti (cm)</label>
+          <input id="roomH" type="number" min="180" value="260" />
+        </div>
+        <div>
+          <label>Směr severu</label>
+          <select id="north">
+            <option>nahoru</option><option>dolu</option><option>vlevo</option><option>vpravo</option>
+          </select>
+        </div>
+      </div>
+      <button id="applyRoom">Použít rozměry místnosti</button>
+
+      <h3>Dveře</h3>
+      <div class="grid3">
+        <div><label>Stěna</label><select id="doorWall"><option>sever</option><option>jih</option><option>západ</option><option>východ</option></select></div>
+        <div><label>Šířka (cm)</label><input id="doorW" type="number" value="80" /></div>
+        <div><label>Offset od rohu (cm)</label><input id="doorOffset" type="number" value="20" /></div>
+      </div>
+      <div class="grid2">
+        <div><label>Orientace otevírání</label><select id="doorSwing"><option>dovnitř</option><option>ven</option></select></div>
+        <div><label>Směr</label><select id="doorDir"><option>vlevo</option><option>vpravo</option></select></div>
+      </div>
+      <button id="addDoor" class="secondary">Přidat dveře</button>
+
+      <h3>Okno / francouzské dveře</h3>
+      <div class="grid3">
+        <div><label>Stěna</label><select id="windowWall"><option>sever</option><option>jih</option><option>západ</option><option>východ</option></select></div>
+        <div><label>Šířka (cm)</label><input id="windowW" type="number" value="120" /></div>
+        <div><label>Výška (cm)</label><input id="windowH" type="number" value="100" /></div>
+      </div>
+      <div class="grid2">
+        <div><label>Parapet od podlahy (cm)</label><input id="windowSill" type="number" value="90" /></div>
+        <div><label>Offset od rohu (cm)</label><input id="windowOffset" type="number" value="30" /></div>
+      </div>
+      <textarea id="windowNote" placeholder="Např. velké černé rámování, výhled do zahrady..."></textarea>
+      <button id="addWindow" class="secondary">Přidat okno</button>
+
+      <h2>2) Prvky koupelny</h2>
+      <div class="grid2">
+        <div>
+          <label>Typ prvku</label>
+          <select id="elType"></select>
+        </div>
+        <div>
+          <label>Název</label>
+          <input id="elName" value="Nový prvek" />
+        </div>
+      </div>
+      <div class="grid3">
+        <div><label>Šířka (cm)</label><input id="elW" type="number" value="80" /></div>
+        <div><label>Hloubka (cm)</label><input id="elD" type="number" value="50" /></div>
+        <div><label>Výška (cm)</label><input id="elH" type="number" value="85" /></div>
+      </div>
+      <div class="grid2">
+        <div><label>X (cm)</label><input id="elX" type="number" value="20" /></div>
+        <div><label>Y (cm)</label><input id="elY" type="number" value="20" /></div>
+      </div>
+      <div class="grid2">
+        <div><label>Rotace (°)</label><input id="elRot" type="number" value="0" /></div>
+        <div><label>Vana volně stojící?</label><select id="elFree"><option value="auto">auto</option><option>ano</option><option>ne</option></select></div>
+      </div>
+      <textarea id="elPrompt" placeholder="Textové upřesnění: materiál, baterie, styl, typ..." ></textarea>
+      <label>Nahrát referenční obrázek prvku</label>
+      <input id="elImage" type="file" accept="image/*" />
+      <button id="addElement">Přidat prvek</button>
+
+      <h3>Seznam prvků</h3>
+      <div id="elementsList" class="list"></div>
+      <div class="grid2">
+        <button id="updateSelected" class="secondary">Upravit vybraný</button>
+        <button id="deleteSelected" class="secondary">Smazat vybraný</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>2D editor (drag & drop)</h2>
+      <div id="canvasWrap">
+        <canvas id="planCanvas" width="1000" height="700"></canvas>
+      </div>
+      <div class="status" id="statusBox">Tip: Kliknutím vyberte prvek, tažením změňte pozici. Kolečkem myši měníte měřítko zobrazení.</div>
+      <p class="tiny">Měřítko a pozice v cm. Nic se negeneruje náhodně: 3D náhled i prompt používají přesně data z této scény.</p>
+    </section>
+
+    <section class="panel stack">
+      <h2>3) Detailní popis scény + výstup</h2>
+      <div id="threeViewport"></div>
+      <div class="grid2">
+        <button id="render3d">Aktualizovat 3D náhled</button>
+        <button id="download3d" class="secondary">Stáhnout PNG náhledu</button>
+      </div>
+      <label>Doplňující požadavky před renderem (bude vloženo do promptu)</label>
+      <textarea id="globalPrompt" placeholder="Např. fotorealistický rendering, denní světlo, pohled z výšky očí od dveří...">Pohled z výšky očí od dveří. Zachovat přesné rozmístění, orientaci a měřítka bez halucinací. Bez přidávání nových objektů.</textarea>
+      <button id="buildPrompt">Vygenerovat popis + prompt</button>
+      <label>Výstupní prompt (editovatelný před použitím ve vašem rendereru/API)</label>
+      <textarea id="outputPrompt" style="min-height:220px"></textarea>
+      <div class="grid2">
+        <button id="downloadJson" class="secondary">Stáhnout scene.json</button>
+        <button id="downloadPrompt" class="secondary">Stáhnout prompt.txt</button>
+      </div>
+      <p class="tiny">Pro AI render můžete použít tento prompt + nahrané reference. Aplikace vždy exportuje striktní seznam prvků a jejich přesné souřadnice.</p>
+    </section>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+    import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+    const state = {
+      room: { w: 300, d: 240, h: 260, north: 'nahoru' },
+      doors: [],
+      windows: [],
+      elements: [],
+      selectedId: null,
+      zoom: 1,
+      panX: 0,
+      panY: 0
+    };
+
+    const catalog = {
+      vana: { w: 170, d: 75, h: 60, color: '#38bdf8' },
+      sprchový_kout: { w: 90, d: 90, h: 200, color: '#22d3ee' },
+      wc: { w: 40, d: 65, h: 80, color: '#f472b6' },
+      bidet: { w: 38, d: 55, h: 45, color: '#fb7185' },
+      radiátor: { w: 60, d: 10, h: 120, color: '#fbbf24' },
+      koupelnový_nábytek: { w: 100, d: 50, h: 85, color: '#34d399' },
+      umyvadlo: { w: 60, d: 45, h: 85, color: '#4ade80' },
+      pračka: { w: 60, d: 60, h: 85, color: '#a78bfa' },
+      obkladový_panel: { w: 120, d: 2, h: 250, color: '#cbd5e1' }
+    };
+
+    const elType = document.getElementById('elType');
+    Object.keys(catalog).forEach(k => {
+      const o = document.createElement('option');
+      o.value = k;
+      o.textContent = k;
+      elType.appendChild(o);
+    });
+
+    const canvas = document.getElementById('planCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function roomRect() {
+      const margin = 60;
+      const scale = Math.min((canvas.width - margin * 2) / state.room.w, (canvas.height - margin * 2) / state.room.d) * state.zoom;
+      const rw = state.room.w * scale;
+      const rd = state.room.d * scale;
+      const x = (canvas.width - rw) / 2 + state.panX;
+      const y = (canvas.height - rd) / 2 + state.panY;
+      return { x, y, w: rw, h: rd, s: scale };
+    }
+
+    function worldToScreen(x, y) {
+      const r = roomRect();
+      return { x: r.x + x * r.s, y: r.y + y * r.s };
+    }
+
+    function screenToWorld(x, y) {
+      const r = roomRect();
+      return { x: (x - r.x) / r.s, y: (y - r.y) / r.s };
+    }
+
+    function draw() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      const r = roomRect();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = '12px Arial';
+      ctx.fillText(`Místnost ${state.room.w} × ${state.room.d} cm`, r.x + 8, r.y - 12);
+
+      state.doors.forEach(d => drawOpening(d, '#f97316', true));
+      state.windows.forEach(w => drawOpening(w, '#60a5fa', false));
+
+      for (const el of state.elements) {
+        const p = worldToScreen(el.x, el.y);
+        const w = el.w * r.s;
+        const h = el.d * r.s;
+        ctx.save();
+        ctx.translate(p.x + w/2, p.y + h/2);
+        ctx.rotate(el.rot * Math.PI / 180);
+        ctx.fillStyle = el.color;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(-w/2, -h/2, w, h);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = el.id === state.selectedId ? '#f8fafc' : '#0b1020';
+        ctx.lineWidth = el.id === state.selectedId ? 3 : 1;
+        ctx.strokeRect(-w/2, -h/2, w, h);
+        ctx.fillStyle = '#e5e7eb';
+        ctx.font = '12px Arial';
+        ctx.fillText(el.name, -w/2 + 4, 0);
+        ctx.restore();
+      }
+    }
+
+    function drawOpening(o, color, isDoor) {
+      const r = roomRect();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      let x1, y1, x2, y2;
+      if (o.wall === 'sever') {
+        x1 = r.x + o.offset * r.s; y1 = r.y; x2 = x1 + o.w * r.s; y2 = r.y;
+      } else if (o.wall === 'jih') {
+        x1 = r.x + o.offset * r.s; y1 = r.y + r.h; x2 = x1 + o.w * r.s; y2 = y1;
+      } else if (o.wall === 'západ') {
+        x1 = r.x; y1 = r.y + o.offset * r.s; x2 = r.x; y2 = y1 + o.w * r.s;
+      } else {
+        x1 = r.x + r.w; y1 = r.y + o.offset * r.s; x2 = x1; y2 = y1 + o.w * r.s;
+      }
+      ctx.beginPath();
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = '11px Arial';
+      ctx.fillText(isDoor ? `D ${o.w}cm` : `O ${o.w}cm`, x1 + 4, y1 + 14);
+    }
+
+    function populateList() {
+      const list = document.getElementById('elementsList');
+      list.innerHTML = '';
+      for (const el of state.elements) {
+        const row = document.createElement('div');
+        row.className = 'item' + (el.id === state.selectedId ? ' active' : '');
+        row.innerHTML = `<div><b>${el.name}</b><div class="tiny">${el.type} | ${el.w}×${el.d}×${el.h} cm @ (${el.x.toFixed(1)}, ${el.y.toFixed(1)})</div></div><span class="badge">${el.rot}°</span>`;
+        row.onclick = () => {
+          state.selectedId = el.id;
+          fillForm(el);
+          draw();
+          populateList();
+        };
+        list.appendChild(row);
+      }
+    }
+
+    function fillForm(el) {
+      document.getElementById('elType').value = el.type;
+      document.getElementById('elName').value = el.name;
+      document.getElementById('elW').value = el.w;
+      document.getElementById('elD').value = el.d;
+      document.getElementById('elH').value = el.h;
+      document.getElementById('elX').value = el.x.toFixed(1);
+      document.getElementById('elY').value = el.y.toFixed(1);
+      document.getElementById('elRot').value = el.rot;
+      document.getElementById('elFree').value = el.freeStanding || 'auto';
+      document.getElementById('elPrompt').value = el.prompt || '';
+    }
+
+    function addElement() {
+      const type = document.getElementById('elType').value;
+      const proto = catalog[type];
+      const file = document.getElementById('elImage').files[0];
+      const el = {
+        id: crypto.randomUUID(),
+        type,
+        name: document.getElementById('elName').value || type,
+        w: Number(document.getElementById('elW').value || proto.w),
+        d: Number(document.getElementById('elD').value || proto.d),
+        h: Number(document.getElementById('elH').value || proto.h),
+        x: Number(document.getElementById('elX').value || 0),
+        y: Number(document.getElementById('elY').value || 0),
+        rot: Number(document.getElementById('elRot').value || 0),
+        freeStanding: document.getElementById('elFree').value,
+        prompt: document.getElementById('elPrompt').value.trim(),
+        imageName: file ? file.name : '',
+        color: proto.color
+      };
+      clampElement(el);
+      state.elements.push(el);
+      state.selectedId = el.id;
+      populateList();
+      draw();
+      updateStatus(`Přidán prvek: ${el.name}`);
+    }
+
+    function clampElement(el) {
+      el.x = Math.max(0, Math.min(state.room.w - el.w, el.x));
+      el.y = Math.max(0, Math.min(state.room.d - el.d, el.y));
+    }
+
+    function updateSelected() {
+      const id = state.selectedId;
+      if (!id) return updateStatus('Nejprve vyberte prvek.');
+      const el = state.elements.find(e => e.id === id);
+      if (!el) return;
+      Object.assign(el, {
+        type: document.getElementById('elType').value,
+        name: document.getElementById('elName').value,
+        w: Number(document.getElementById('elW').value),
+        d: Number(document.getElementById('elD').value),
+        h: Number(document.getElementById('elH').value),
+        x: Number(document.getElementById('elX').value),
+        y: Number(document.getElementById('elY').value),
+        rot: Number(document.getElementById('elRot').value),
+        freeStanding: document.getElementById('elFree').value,
+        prompt: document.getElementById('elPrompt').value.trim(),
+        color: catalog[document.getElementById('elType').value].color
+      });
+      clampElement(el);
+      populateList();
+      draw();
+      updateStatus(`Upraven prvek: ${el.name}`);
+    }
+
+    function deleteSelected() {
+      if (!state.selectedId) return;
+      state.elements = state.elements.filter(e => e.id !== state.selectedId);
+      state.selectedId = null;
+      populateList();
+      draw();
+      updateStatus('Prvek smazán.');
+    }
+
+    function updateStatus(msg) { document.getElementById('statusBox').textContent = msg; }
+
+    document.getElementById('elType').onchange = () => {
+      const p = catalog[elType.value];
+      document.getElementById('elName').value = elType.value;
+      document.getElementById('elW').value = p.w;
+      document.getElementById('elD').value = p.d;
+      document.getElementById('elH').value = p.h;
+    };
+
+    document.getElementById('addElement').onclick = addElement;
+    document.getElementById('updateSelected').onclick = updateSelected;
+    document.getElementById('deleteSelected').onclick = deleteSelected;
+
+    document.getElementById('applyRoom').onclick = () => {
+      state.room.w = Number(document.getElementById('roomW').value);
+      state.room.d = Number(document.getElementById('roomD').value);
+      state.room.h = Number(document.getElementById('roomH').value);
+      state.room.north = document.getElementById('north').value;
+      state.elements.forEach(clampElement);
+      draw();
+      render3D();
+      updateStatus('Rozměry místnosti aktualizovány.');
+    };
+
+    document.getElementById('addDoor').onclick = () => {
+      const d = {
+        wall: document.getElementById('doorWall').value,
+        w: Number(document.getElementById('doorW').value),
+        offset: Number(document.getElementById('doorOffset').value),
+        swing: document.getElementById('doorSwing').value,
+        dir: document.getElementById('doorDir').value
+      };
+      state.doors.push(d);
+      draw();
+      updateStatus(`Přidány dveře na stěně ${d.wall}.`);
+    };
+
+    document.getElementById('addWindow').onclick = () => {
+      const w = {
+        wall: document.getElementById('windowWall').value,
+        w: Number(document.getElementById('windowW').value),
+        h: Number(document.getElementById('windowH').value),
+        sill: Number(document.getElementById('windowSill').value),
+        offset: Number(document.getElementById('windowOffset').value),
+        note: document.getElementById('windowNote').value.trim()
+      };
+      state.windows.push(w);
+      draw();
+      updateStatus(`Přidáno okno na stěně ${w.wall}.`);
+    };
+
+    let draggingId = null;
+    let dragOffset = {x:0,y:0};
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const m = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      for (let i = state.elements.length - 1; i >= 0; i--) {
+        const el = state.elements[i];
+        if (m.x >= el.x && m.x <= el.x + el.w && m.y >= el.y && m.y <= el.y + el.d) {
+          draggingId = el.id;
+          state.selectedId = el.id;
+          dragOffset.x = m.x - el.x;
+          dragOffset.y = m.y - el.y;
+          fillForm(el);
+          populateList();
+          draw();
+          return;
+        }
+      }
+      state.selectedId = null;
+      populateList();
+      draw();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!draggingId) return;
+      const rect = canvas.getBoundingClientRect();
+      const m = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const el = state.elements.find(x => x.id === draggingId);
+      if (!el) return;
+      el.x = m.x - dragOffset.x;
+      el.y = m.y - dragOffset.y;
+      clampElement(el);
+      fillForm(el);
+      draw();
+    });
+    canvas.addEventListener('pointerup', () => { draggingId = null; render3D(); });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.zoom *= e.deltaY < 0 ? 1.05 : 0.95;
+      state.zoom = Math.max(0.5, Math.min(2.4, state.zoom));
+      draw();
+    });
+
+    // 3D
+    const viewport = document.getElementById('threeViewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1220);
+    const camera = new THREE.PerspectiveCamera(55, viewport.clientWidth/viewport.clientHeight, 0.1, 100);
+    camera.position.set(0.7, 1.7, 3.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.8, 0);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.2));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir.position.set(3,4,2);
+    scene.add(dir);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    function clearRoot() {
+      while (root.children.length) {
+        const c = root.children.pop();
+        c.geometry?.dispose();
+        if (Array.isArray(c.material)) c.material.forEach(m=>m.dispose());
+        else c.material?.dispose();
+      }
+    }
+
+    function render3D() {
+      clearRoot();
+      const sx = state.room.w / 100;
+      const sz = state.room.d / 100;
+      const sy = state.room.h / 100;
+
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, 0.02, sz),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b })
+      );
+      floor.position.set(sx/2, 0.01, sz/2);
+      root.add(floor);
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x475569, transparent: true, opacity: 0.9 });
+      const wt = 0.03;
+      const walls = [
+        [sx/2, sy/2, 0, sx, sy, wt],
+        [sx/2, sy/2, sz, sx, sy, wt],
+        [0, sy/2, sz/2, wt, sy, sz],
+        [sx, sy/2, sz/2, wt, sy, sz]
+      ];
+      for (const [x,y,z,w,h,d] of walls) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), wallMat);
+        m.position.set(x,y,z);
+        root.add(m);
+      }
+
+      for (const el of state.elements) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(el.w/100, el.h/100, el.d/100),
+          new THREE.MeshStandardMaterial({ color: new THREE.Color(el.color), roughness: 0.45, metalness: 0.12 })
+        );
+        mesh.position.set((el.x + el.w/2)/100, el.h/200, (el.y + el.d/2)/100);
+        mesh.rotation.y = -el.rot * Math.PI / 180;
+        root.add(mesh);
+      }
+
+      const entryDoor = state.doors[0];
+      if (entryDoor) {
+        const eye = findDoorEyePosition(entryDoor);
+        camera.position.set(eye.x, 1.65, eye.z);
+        controls.target.set(sx/2, 1.1, sz/2);
+      }
+      renderer.render(scene, camera);
+    }
+
+    function findDoorEyePosition(door) {
+      const sx = state.room.w / 100, sz = state.room.d / 100;
+      const inset = 0.3;
+      if (door.wall === 'sever') return { x: (door.offset + door.w/2)/100, z: -inset };
+      if (door.wall === 'jih') return { x: (door.offset + door.w/2)/100, z: sz + inset };
+      if (door.wall === 'západ') return { x: -inset, z: (door.offset + door.w/2)/100 };
+      return { x: sx + inset, z: (door.offset + door.w/2)/100 };
+    }
+
+    function tick() {
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = viewport.clientWidth / viewport.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+      renderer.render(scene, camera);
+    });
+
+    document.getElementById('render3d').onclick = render3D;
+
+    document.getElementById('download3d').onclick = () => {
+      render3D();
+      const a = document.createElement('a');
+      a.href = renderer.domElement.toDataURL('image/png');
+      a.download = 'bathroom-3d-preview.png';
+      a.click();
+    };
+
+    function buildStructuredDescription() {
+      const lines = [];
+      lines.push(`ROOM: ${state.room.w}x${state.room.d}x${state.room.h} cm, north=${state.room.north}`);
+      lines.push(`DOORS (${state.doors.length}):`);
+      state.doors.forEach((d,i)=>lines.push(`${i+1}. wall=${d.wall}, width=${d.w}cm, offset=${d.offset}cm, swing=${d.swing}, dir=${d.dir}`));
+      lines.push(`WINDOWS (${state.windows.length}):`);
+      state.windows.forEach((w,i)=>lines.push(`${i+1}. wall=${w.wall}, width=${w.w}cm, height=${w.h}cm, sill=${w.sill}cm${w.sill===0?' (francouzské dveře)':''}, offset=${w.offset}cm, note=${w.note || 'none'}`));
+      lines.push(`ELEMENTS (${state.elements.length}):`);
+      state.elements.forEach((e,i)=>{
+        lines.push(`${i+1}. ${e.type} | name=${e.name}, x=${e.x.toFixed(1)}cm, y=${e.y.toFixed(1)}cm, w=${e.w}cm, d=${e.d}cm, h=${e.h}cm, rot=${e.rot}deg, freeStanding=${e.freeStanding}, detail="${e.prompt || '-'}", refImage=${e.imageName || '-'}`);
+      });
+      return lines.join('\n');
+    }
+
+    document.getElementById('buildPrompt').onclick = () => {
+      const strict = buildStructuredDescription();
+      const prompt = [
+        'Jsi profesionální 3D renderer koupelen.',
+        'Použij POUZE prvky z níže uvedené specifikace. Nepřidávej žádné další objekty.',
+        'Nesmí se změnit tvar místnosti, orientace, vzdálenosti ani proporce. Žádné halucinace.',
+        'Kamera: pohled ideálně z výšky očí od dveří.',
+        document.getElementById('globalPrompt').value.trim(),
+        '\n=== STRIKTNÍ SCÉNA ===\n' + strict,
+        '\nPokud je některý parametr nejasný, vrať nejprve seznam dotazů a negeneruj finální render bez potvrzení.'
+      ].join('\n\n');
+      document.getElementById('outputPrompt').value = prompt;
+      updateStatus('Prompt vytvořen. Můžete ho ručně upravit a exportovat.');
+    };
+
+    function download(name, text, type = 'text/plain') {
+      const blob = new Blob([text], { type });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    document.getElementById('downloadPrompt').onclick = () => {
+      download('bathroom-prompt.txt', document.getElementById('outputPrompt').value || '');
+    };
+
+    document.getElementById('downloadJson').onclick = () => {
+      const exportData = {
+        room: state.room,
+        doors: state.doors,
+        windows: state.windows,
+        elements: state.elements.map(({id,color,...rest}) => rest),
+        generatedAt: new Date().toISOString()
+      };
+      download('bathroom-scene.json', JSON.stringify(exportData, null, 2), 'application/json');
+    };
+
+    document.getElementById('elType').dispatchEvent(new Event('change'));
+    draw();
+    render3D();
+  </script>
+</body>
+</html>
